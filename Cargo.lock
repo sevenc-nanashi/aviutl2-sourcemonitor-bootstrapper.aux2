@@ -16,9 +16,9 @@ checksum = "d92bec98840b8f03a5ff5413de5293bfcd8bf96467cf5452609f939ec6f5de16"
 
 [[package]]
 name = "aviutl2-sys"
-version = "0.44.2"
+version = "0.53.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "98cdbf23c5711c8a866d89708d0c8809009b7780b079d643cd4b4f9f41ecd145"
+checksum = "4992baead4a4bedf32aa02cf8fc95a44403c9633d1f881b7b41e70bd1ebeadd2"
 dependencies = [
  "windows-sys",
 ]
