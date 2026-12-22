@@ -1,15 +1,51 @@
 name: Build
 
 on:
+  schedule:
+    - cron: "17 */6 * * *"
   workflow_dispatch:
     inputs:
       version:
         description: "Version to release"
         required: true
 
+concurrency: sourcemonitor-release
+
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      tag: ${{ steps.check.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v6
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          upstream=eizo-gak/aviutl2-SourceMonitor
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            tag=$(gh api "repos/$upstream/releases/latest" --jq .tag_name)
+            published=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+            ruby update.rb --check "$tag" "$published" >> "$GITHUB_OUTPUT"
+          else
+            [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            tag=$(git ls-remote --refs --tags "https://github.com/$upstream.git" "v${VERSION%.*}" "v.${VERSION%.*}" | cut -d/ -f3)
+            [[ "$tag" == "v${VERSION%.*}" || "$tag" == "v.${VERSION%.*}" ]]
+            echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
+    needs: check
+    if: needs.check.outputs.version != ''
     runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      UPSTREAM_TAG: ${{ needs.check.outputs.tag }}
     environment: publish
     permissions:
       contents: write
@@ -43,26 +79,29 @@ jobs:
         shell: bash
         run: |
           mkdir release
-          ruby update.rb "${{ github.event.inputs.version }}"
+          ruby update.rb "$VERSION" "$UPSTREAM_TAG"
           au2 release
 
       - name: Commit version change
+        id: commit
+        shell: bash
         run: |
           git config --local user.name "GitHub Actions"
           git config --local user.email "actions@github.com"
-          git add Cargo.toml Cargo.lock
-          git commit -m "release: v${{ github.event.inputs.version }}" --allow-empty
-          git tag ${{ github.event.inputs.version }}
-
-          git push origin main
-          git push origin ${{ github.event.inputs.version }}
+          git add aviutl2.toml
+          if ! git diff --cached --quiet; then
+            git commit -m "release: v$VERSION"
+            git push origin main
+          fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event.inputs.version }}
+          tag_name: ${{ env.VERSION }}
+          target_commitish: ${{ steps.commit.outputs.sha }}
           body: |
-            `sevenc-nanashi.sevenc-nanashi.aviutl2_sourcemonitor_bootstrapper-aux2-v${{ github.event.inputs.version }}.au2pkg.zip`をダウンロードし、AviUtl2のプレビューにドラッグ&ドロップしてください。
+            下の Assets から `sevenc-nanashi.aviutl2_sourcemonitor_bootstrapper-aux2-v${{ env.VERSION }}.au2pkg.zip` をダウンロードし、解凍せずに AviUtl2 のプレビュー画面へドラッグ＆ドロップしてください。
           files: |
             ./release/sevenc-nanashi.aviutl2_sourcemonitor_bootstrapper-aux2-v*.au2pkg.zip
             ./release/catalog.json
