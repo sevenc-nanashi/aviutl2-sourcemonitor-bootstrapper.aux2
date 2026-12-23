@@ -1,7 +1,4 @@
-[plugins]
-cargo-prebuilt = "https://github.com/sevenc-nanashi/mise-cargo-prebuilt"
-
 [tools]
 "github:sevenc-nanashi/aviutl2-cli" = { version = "0.11.2", bin = "au2.exe" }
 "github:EmbarkStudios/cargo-about" = { version = "latest" }
-"cargo-prebuilt:cargo-edit" = "latest"
+"cargo:cargo-edit" = "latest"
